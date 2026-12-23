@@ -1,5 +1,7 @@
 # Synthetic Book Replay — C++20 / Python
 
+Maintained by [Pouria Jamali](https://github.com/pouriajamali) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+
 <!-- reviewer-entry:begin -->
 ## Start with the implementation
 
@@ -11,8 +13,6 @@ C++ implements book state and the bounded flat-array experiment. Python provides
 
 The existing setup, validation results and release boundaries continue below.
 <!-- reviewer-entry:end -->
-
-[![Windows and Linux verification](https://github.com/pouriajamali/book-replay-lab/actions/workflows/verify.yml/badge.svg)](https://github.com/pouriajamali/book-replay-lab/actions/workflows/verify.yml)
 
 [Release v1.2.1-preview.1](https://github.com/pouriajamali/book-replay-lab/releases/tag/v1.2.1-preview.1) · [Source ZIP](https://github.com/pouriajamali/book-replay-lab/releases/download/v1.2.1-preview.1/book-replay-lab-v1.2.1-preview.1.zip) · [Checksums](https://github.com/pouriajamali/book-replay-lab/releases/download/v1.2.1-preview.1/SHA256SUMS.txt) · [Portfolio](https://pouriajamali.site/work/book-replay-lab/)
 
@@ -79,7 +79,7 @@ checked per event, edge checks and an independently matched Python checksum.
 It has no clocks or allocation probe. The nine Python unit checks use synthetic
 literals rather than newly measured timing data. See [Contributing](CONTRIBUTING.md).
 
-Default Windows/Linux CI runs these untimed checks and compares actual source
+The disabled Windows/Linux workflow defines these untimed checks and compares source
 packages to Git and each other. It does not run benchmark entry points.
 
 ## Supported setup
@@ -234,4 +234,4 @@ Created with AI assistance for Pouria Jamali's public portfolio. No private
 repository source was used. The source, tests and recorded measurements support
 discussion of these examples, separate from historical employer experience.
 
-[CI resource policy](docs/CI-POLICY.md): documentation-only changes get real lightweight document/pipeline checks; source, tag and manual runs retain native validation. Published runtime tags and release assets remain unchanged.
+[CI resource policy](docs/CI-POLICY.md): the workflow definition separates documentation checks from native validation. GitHub Actions is disabled. Published runtime tags and release assets remain unchanged.
