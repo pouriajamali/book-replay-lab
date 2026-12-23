@@ -40,6 +40,11 @@ Python-only demo. Sequence 13 creates a gap after 11: prices stay visible but
 update 21 then applies. The final line starts with `PASS`. Prices alone do not
 mean a usable book. Full verification below checks both language implementations.
 
+```mermaid
+flowchart LR
+    A["Last sequence 11"] --> B["13 arrives out of order"] --> C["Block updates · ready = 0"] --> D["Snapshot 20 · ready = 1"] --> E["Apply update 21"]
+```
+
 ## What to review
 
 - **State/recovery replay:** C++ ordered maps and Python dictionaries validate
