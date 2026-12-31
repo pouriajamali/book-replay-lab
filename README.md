@@ -9,21 +9,15 @@ C++ implements book state and the bounded flat-array experiment. Python provides
 
 [book.hpp](book.hpp) → [book_replay.cpp](book_replay.cpp) → [demo_recovery.py](demo_recovery.py)
 
-[Preview releases](https://github.com/pouriajamali/book-replay-lab/releases)
-
-The existing setup, validation results and release boundaries continue below.
 <!-- reviewer-entry:end -->
 
-[Release v1.2.1-preview.1](https://github.com/pouriajamali/book-replay-lab/releases/tag/v1.2.1-preview.1) · [Source ZIP](https://github.com/pouriajamali/book-replay-lab/releases/download/v1.2.1-preview.1/book-replay-lab-v1.2.1-preview.1.zip) · [Checksums](https://github.com/pouriajamali/book-replay-lab/releases/download/v1.2.1-preview.1/SHA256SUMS.txt) · [Portfolio](https://pouriajamali.site/work/book-replay-lab/)
+[Release v1.3.0-preview.1](https://github.com/pouriajamali/book-replay-lab/releases/tag/v1.3.0-preview.1) · [Source ZIP](https://github.com/pouriajamali/book-replay-lab/releases/download/v1.3.0-preview.1/book-replay-lab-v1.3.0-preview.1.zip) · [Checksums](https://github.com/pouriajamali/book-replay-lab/releases/download/v1.3.0-preview.1/SHA256SUMS.txt) · [Portfolio](https://pouriajamali.site/work/book-replay-lab/)
 
-Two inspectable engineering exercises explore book-state correctness and bounded
-storage choices. Version 1.2 preserves the published 1.1 replay API and adds a
-separate flat-array experiment. The earlier source release remains available in
-the [release history](https://github.com/pouriajamali/book-replay-lab/releases).
-
-The 1.2.1 preview adds untimed verification, a short recovery demo and source
-package proof. Original cores, APIs, fixtures, benchmark runners and historical
-measurement bytes are unchanged. No new performance run was made for this release.
+Use this source preview to study order-book recovery or reproduce a disagreement
+between two independent implementations. The legacy replay checks the published
+state after each synthetic message. A separate flat-array experiment explores
+bounded storage. Earlier source packages are in the
+[release history](https://github.com/pouriajamali/book-replay-lab/releases).
 
 ## Try recovery in one minute
 
@@ -87,6 +81,60 @@ literals rather than newly measured timing data. See [Contributing](CONTRIBUTING
 The disabled Windows/Linux workflow defines these untimed checks and compares source
 packages to Git and each other. It does not run benchmark entry points.
 
+## Reproduce a disagreement between C++ and Python
+
+From the extracted source or a checkout, run the verifier with a maintained
+Python and a C++20 compiler. Both command-line implementations consume the same
+sequence of 1,001 synthetic records. Exit status 0 and `passed: true` indicate
+agreement. The JSON report includes the seed, input SHA-256 and count of matched
+states. Omit `--seed` to use the documented default of `20261029`.
+
+```sh
+python verify.py --compiler g++ --seed 20261029 --report .build/agreement.json
+python verify.py --compiler g++ --seed 20261029 --self-test-mismatch 37 --mismatch .build/mismatch.json --report .build/injected.json
+```
+
+The second command is a negative control. It first checks agreement, then
+increases the observed Python bid quantity at event 37 in the comparison
+harness. It exits 1 and writes `.build/mismatch.json`. The compared input and
+both executables are unchanged. The report records the first divergent message,
+both canonical rows and the 37-record input prefix. Its 36 shorter nonempty
+prefixes match. The verifier replays the shortest failing prefix and checks its
+immediate predecessor. Expected agreement leaves the mismatch path untouched.
+
+```mermaid
+flowchart LR
+    S["Seed 20261029 · shared input"] --> C["C++20 replay"]
+    S --> P["Python replay"]
+    C --> M["Compare each published state"]
+    P --> M
+    M --> A["Agreement · JSON report"]
+    M --> D["First difference · save minimal input prefix and both rows"]
+```
+
+To extract a standalone replay stream from the mismatch file, run the command
+below. Feed the resulting file to either replay executable via standard input.
+An injected difference is visible only when the verifier reapplies the control
+at the saved `synthetic_injection_at` event.
+
+```sh
+python -c "import json,pathlib; p=pathlib.Path('.build/mismatch.json'); p.with_suffix('.txt').write_bytes(('\n'.join(json.loads(p.read_text(encoding='utf-8'))['input_prefix'])+'\n').encode('ascii'))"
+```
+
+The compared state consists of the reason, readiness, accepted sequence and the
+best price and quantity on either side. Fixed fixtures still check independent
+expected rows. The generated stream covers valid local messages. It does not
+qualify hidden depth, feed compatibility, live operation or performance.
+
+### Upgrade from 1.2.1 preview
+
+Download and extract the new source ZIP into a new directory, then run the
+agreement command above. The replay commands and input format still work with
+existing examples. Existing report keys are retained. Consumers can read the new
+`generated_comparison` object for the seed, shared input hash and matched count.
+Route mismatch files to a fresh local path for each run if you need to keep
+earlier evidence.
+
 ## Supported setup
 
 As checked on 17 November 2026, Python 3.10 is end-of-life. Its historical
@@ -120,52 +168,33 @@ ranking or exchange latency.
 
 ## Verify downloaded files
 
-The preview has five files: source ZIP, `SOURCE-MANIFEST.json`,
-`SIGNING-PUBLIC-KEY.pub`, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig`. The manifest
-records the exact source commit/tree and every source file's size and SHA-256;
-the ZIP embeds the same manifest. Packaging uses an explicit clean Git allowlist.
+The manifest records the exact source commit and tree, plus the size and SHA-256
+of every source member. The ZIP embeds the same manifest. Check the signed tag
+and commit on GitHub and compare asset hashes with `SHA256SUMS.txt`. The
+`SIGNING-PUBLIC-KEY.pub` file is the historical key kept with the source for
+earlier releases. Their original detached signatures remain available in the
+[v1.2.1 preview](https://github.com/pouriajamali/book-replay-lab/releases/tag/v1.2.1-preview.1).
 
-With OpenSSH available, check the public key against an independently trusted
-fingerprint before relying on it:
-
-```sh
-ssh-keygen -lf SIGNING-PUBLIC-KEY.pub
-```
-
-Expected ED25519 fingerprint:
-`SHA256:AgU5bZlJSjUu0KsWMmVEEr+BfXpcMVNroTA33bHcQdU`.
-A key downloaded beside a signature does not establish trust by itself.
-
-Linux, from the folder containing all five downloads:
+On Linux, from the folder containing the release downloads:
 
 ```sh
-printf 'pouriajamali ' > allowed_signers
-cat SIGNING-PUBLIC-KEY.pub >> allowed_signers
-ssh-keygen -Y verify -f allowed_signers -I pouriajamali -n file -s SHA256SUMS.txt.sig < SHA256SUMS.txt
 sha256sum --check SHA256SUMS.txt
 ```
 
-Windows PowerShell, with OpenSSH available:
+In Windows PowerShell:
 
 ```powershell
-("pouriajamali " + (Get-Content -Raw .\SIGNING-PUBLIC-KEY.pub).Trim()) | Set-Content -Encoding ascii .\allowed_signers
-cmd /c "ssh-keygen -Y verify -f allowed_signers -I pouriajamali -n file -s SHA256SUMS.txt.sig < SHA256SUMS.txt"
-if ($LASTEXITCODE -ne 0) { throw 'Checksum signature verification failed' }
 Get-Content .\SHA256SUMS.txt | ForEach-Object {
     $parts = $_ -split '  ', 2
     if ((Get-FileHash -Algorithm SHA256 -LiteralPath $parts[1]).Hash.ToLowerInvariant() -ne $parts[0]) { throw "Checksum mismatch: $($parts[1])" }
 }
 ```
 
-Expect a `Good "file" signature` for `pouriajamali` and matching file hashes.
-Integrity/provenance do not establish performance or production readiness.
-Earlier releases retain their original assets and checksums.
-
 Maintainers with a clean Git checkout can reproduce and inspect the package:
 
 ```sh
-python scripts/source_package.py build --commit FULL_40_CHARACTER_HEAD_SHA
-python scripts/source_package.py check --commit FULL_40_CHARACTER_HEAD_SHA --repository .
+python scripts/source_package.py build --version 1.3.0-preview.1 --commit FULL_40_CHARACTER_HEAD_SHA
+python scripts/source_package.py check --version 1.3.0-preview.1 --commit FULL_40_CHARACTER_HEAD_SHA --repository .
 ```
 
 Use `git rev-parse HEAD` for the SHA. Existing output folders are never

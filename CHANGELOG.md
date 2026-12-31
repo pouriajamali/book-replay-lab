@@ -1,5 +1,14 @@
 # Changes
 
+## 1.3.0-preview.1 — seeded replay comparison
+
+- Send one deterministic synthetic stream to the real C++20 and Python replay
+  commands. Record the seed, input hash and number of matching canonical states.
+- On a disagreement, save the first different message, both output rows and the
+  shortest reproducible input prefix as JSON.
+- Provide an explicit comparison-only fault control. The normal command checks
+  agreement, and the injected run exits 1 after writing the mismatch.
+
 ## 1.2.1-preview.1 — verification and onboarding
 
 - Add a Python-only six-row recovery demo using the unchanged fixed fixture.

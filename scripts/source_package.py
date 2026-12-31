@@ -8,7 +8,8 @@ import subprocess
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.2.1-preview.1"
+# Keep the historical default used by the retained workflow.
+VERSIONS = ("1.2.1-preview.1", "1.3.0-preview.1")
 MANIFEST = "SOURCE-MANIFEST.json"
 KEY = "SIGNING-PUBLIC-KEY.pub"
 ALLOWED = frozenset({
@@ -16,7 +17,7 @@ ALLOWED = frozenset({
     ".github/ci/policy.py", ".github/ci/test_policy.py", "docs/CI-POLICY.md",
     ".github/ISSUE_TEMPLATE/synthetic-bug-report.md",
     "BENCHMARKS.md", "CHANGELOG.md", "CONTRIBUTING.md", "FLAT_DEPTH.md",
-    "LICENSE", "README.md", "REPLAY_CONTRACT.md", KEY,
+    "LICENSE", "README.md", "REPLAY_CONTRACT.md", "SECURITY.md", KEY,
     "benchmark.cpp", "benchmark.py", "book.hpp", "book_replay.cpp", "book_replay.py",
     "demo_recovery.py", "fixtures.json", "flat_depth.hpp", "flat_depth_benchmark.cpp",
     "run_benchmark.py", "run_flat_benchmark.py", "validation.json", "verify.py",
@@ -61,17 +62,17 @@ def snapshot(root, commit):
         raise ValueError("Invalid Git commit tree header")
     return files, tree[1].decode("ascii")
 
-def description(files, commit, tree):
-    return {"schema": "book-replay-source-v1", "version": VERSION,
+def description(files, commit, tree, version):
+    return {"schema": "book-replay-source-v1", "version": version,
             "sourceCommit": commit, "sourceTree": tree,
             "files": [{"path": name, "bytes": len(raw), "sha256": sha(raw)}
                       for name, raw in sorted(files.items())]}
 
-def build(directory, commit):
+def build(directory, commit, version=VERSIONS[0]):
     files, tree = snapshot(ROOT, commit)
-    metadata = (json.dumps(description(files, commit, tree), indent=2) + "\n").encode()
+    metadata = (json.dumps(description(files, commit, tree, version), indent=2) + "\n").encode()
     directory.mkdir(parents=True, exist_ok=False)
-    name = "book-replay-lab-v" + VERSION + ".zip"
+    name = "book-replay-lab-v" + version + ".zip"
     with zipfile.ZipFile(directory / name, "x", compression=zipfile.ZIP_STORED) as zipped:
         for path, raw in sorted({**files, MANIFEST: metadata}.items()):
             info = zipfile.ZipInfo(path, date_time=(2026, 1, 1, 0, 0, 0))
@@ -87,8 +88,9 @@ def build(directory, commit):
     return {"commit": commit, "tree": tree, "sourceFiles": len(files),
             "archive": name, "archiveBytes": len(products[name]), "archiveSha256": sha(products[name])}
 
-def check(directory, commit, repository=None):
-    expected = {"book-replay-lab-v" + VERSION + ".zip", MANIFEST, KEY}
+def check(directory, commit, repository=None, version=VERSIONS[0]):
+    name = "book-replay-lab-v" + version + ".zip"
+    expected = {name, MANIFEST, KEY}
     sums = {}
     for line in (directory / "SHA256SUMS.txt").read_bytes().decode("ascii").splitlines():
         match = re.fullmatch(r"([0-9a-f]{64})  ([A-Za-z0-9._-]+)", line)
@@ -103,11 +105,11 @@ def check(directory, commit, repository=None):
             raise ValueError("Unsafe product or checksum mismatch")
     raw_manifest = (directory / MANIFEST).read_bytes()
     metadata = json.loads(raw_manifest)
-    if set(metadata) != {"schema", "version", "sourceCommit", "sourceTree", "files"} or metadata["schema"] != "book-replay-source-v1" or metadata["version"] != VERSION:
+    if set(metadata) != {"schema", "version", "sourceCommit", "sourceTree", "files"} or metadata["schema"] != "book-replay-source-v1" or metadata["version"] != version:
         raise ValueError("Invalid source manifest")
     if metadata["sourceCommit"] != commit or not re.fullmatch("[0-9a-f]{40}", commit) or not re.fullmatch("[0-9a-f]{40}", metadata["sourceTree"]):
         raise ValueError("Wrong source identity")
-    archive = directory / ("book-replay-lab-v" + VERSION + ".zip")
+    archive = directory / name
     with zipfile.ZipFile(archive) as zipped:
         members = zipped.infolist()
         if len(members) != len(ALLOWED) + 1 or {x.filename for x in members} != ALLOWED | {MANIFEST}:
@@ -118,13 +120,13 @@ def check(directory, commit, repository=None):
         if zipped.read(MANIFEST) != raw_manifest:
             raise ValueError("Inner and outer manifest differ")
         files = {name: zipped.read(name) for name in ALLOWED}
-    if metadata != description(files, commit, metadata["sourceTree"]) or files[KEY] != (directory / KEY).read_bytes():
+    if metadata != description(files, commit, metadata["sourceTree"], version) or files[KEY] != (directory / KEY).read_bytes():
         raise ValueError("Source member inventory/key mismatch")
     if raw_manifest != (json.dumps(metadata, indent=2) + "\n").encode():
         raise ValueError("Noncanonical manifest bytes")
     if repository is not None:
         source, tree = snapshot(repository, commit)
-        if source != files or metadata != description(source, commit, tree):
+        if source != files or metadata != description(source, commit, tree, version):
             raise ValueError("Actual source ZIP differs from exact Git")
     return {"passed": True, "commit": commit, "tree": metadata["sourceTree"], "sourceFiles": len(files),
             "gitByteComparison": repository is not None, "archiveSha256": sha(archive.read_bytes()),
@@ -134,8 +136,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["build", "check"])
     parser.add_argument("--commit", required=True)
-    parser.add_argument("--directory", type=Path, default=ROOT / ".build" / ("release-v" + VERSION))
+    parser.add_argument("--version", default=VERSIONS[0], choices=VERSIONS,
+                        help="Use the current release version explicitly when packaging it")
+    parser.add_argument("--directory", type=Path)
     parser.add_argument("--repository", type=Path, help="Optional clean Git checkout for exact member-byte comparison")
     args = parser.parse_args()
-    result = build(args.directory.resolve(), args.commit) if args.action == "build" else check(args.directory.resolve(), args.commit, args.repository)
+    directory = (args.directory or ROOT / ".build" / ("release-v" + args.version)).resolve()
+    if args.action == "build":
+        result = build(directory, args.commit, args.version)
+    else:
+        result = check(directory, args.commit, args.repository, args.version)
     print(json.dumps(result, sort_keys=True))
